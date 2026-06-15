@@ -1,0 +1,25 @@
+
+Aircraft Wheel Brake Failure Prediction Model Report
+====================================================
+
+Model: RandomForestClassifier
+Target: failure_label
+
+Summary Metrics
+---------------
+Accuracy : 0.9200
+Precision: 0.8947
+Recall   : 0.8095
+F1-score : 0.8500
+
+Classification Report
+---------------------
+              precision    recall  f1-score   support
+
+           0       0.93      0.96      0.95        54
+           1       0.89      0.81      0.85        21
+
+    accuracy                           0.92        75
+   macro avg       0.91      0.89      0.90        75
+weighted avg       0.92      0.92      0.92        75
+
