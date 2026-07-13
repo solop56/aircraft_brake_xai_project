@@ -4,16 +4,16 @@ explain_model.py
 Explainability script for the Aircraft Wheel Brake XAI prototype.
 
 Purpose:
-- Load cleaned Abuja aircraft wheel-brake prototype data
+- Load cleaned aviation fault maintenance data
 - Load trained Random Forest model
 - Load model feature list
-- Generate SHAP explanations
+- Generate SHAP explanations (multi-class)
 - Save SHAP summary plot and feature importance table
 - Save sample predictions with explanation features
 
 Expected inputs:
-    data/processed/abuja_brake_data_cleaned.csv
-    outputs/models/brake_failure_model.pkl
+    data/processed/aviation_fault_cleaned.csv
+    outputs/models/maintenance_effectiveness_model.pkl
     outputs/models/model_features.json
 
 Outputs:
@@ -36,13 +36,15 @@ import shap
 # ---------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parents[2]
 
-PROCESSED_FILE = BASE_DIR / "data" / "processed" / "abuja_brake_data_cleaned.csv"
-MODEL_FILE = BASE_DIR / "outputs" / "models" / "brake_failure_model.pkl"
+PROCESSED_FILE = BASE_DIR / "data" / "processed" / "aviation_fault_cleaned.csv"
+MODEL_FILE = BASE_DIR / "outputs" / "models" / "maintenance_effectiveness_model.pkl"
 FEATURES_FILE = BASE_DIR / "outputs" / "models" / "model_features.json"
 
 SHAP_PLOT_FILE = BASE_DIR / "outputs" / "plots" / "shap_summary.png"
 IMPORTANCE_FILE = BASE_DIR / "outputs" / "reports" / "shap_feature_importance.csv"
 PREDICTIONS_FILE = BASE_DIR / "outputs" / "predictions" / "explained_predictions.csv"
+
+TARGET_NAMES = {0: "Needs Improvement", 1: "Moderate", 2: "Effective"}
 
 
 # ---------------------------------------------------------
@@ -100,35 +102,59 @@ def prepare_features(df: pd.DataFrame, features: list) -> pd.DataFrame:
 # Generate SHAP values
 # ---------------------------------------------------------
 def generate_shap_values(model, X: pd.DataFrame):
-    """Generate SHAP values for the trained tree-based model."""
+    """
+    Generate SHAP values for the trained tree-based model.
+
+    For multi-class classification, returns the mean absolute SHAP
+    values across all classes to provide a unified importance view.
+    """
 
     explainer = shap.TreeExplainer(model)
     shap_values = explainer.shap_values(X)
 
-    # For binary classification, SHAP may return a list [class_0, class_1]
+    # For multi-class, shap_values is a list of arrays [class_0, class_1, class_2]
+    # or a 3D array of shape (n_samples, n_features, n_classes)
     if isinstance(shap_values, list):
-        shap_positive = shap_values[1]
+        # Average absolute SHAP across all classes for global importance
+        shap_combined = np.mean(
+            [np.abs(sv) for sv in shap_values], axis=0
+        )
+        # Use the full list for the summary plot
+        shap_for_plot = shap_values
     else:
-        # Newer SHAP versions may return 3D arrays for classifiers
-        if len(np.array(shap_values).shape) == 3:
-            shap_positive = shap_values[:, :, 1]
+        shap_arr = np.array(shap_values)
+        if len(shap_arr.shape) == 3:
+            shap_combined = np.mean(np.abs(shap_arr), axis=2)
+            shap_for_plot = [shap_arr[:, :, i] for i in range(shap_arr.shape[2])]
         else:
-            shap_positive = shap_values
+            shap_combined = np.abs(shap_arr)
+            shap_for_plot = shap_arr
 
-    return shap_positive
+    return shap_combined, shap_for_plot
 
 
 # ---------------------------------------------------------
 # Save SHAP summary plot
 # ---------------------------------------------------------
-def save_shap_summary_plot(shap_values, X: pd.DataFrame):
+def save_shap_summary_plot(shap_for_plot, X: pd.DataFrame):
     """Save SHAP summary plot as an image."""
 
     SHAP_PLOT_FILE.parent.mkdir(parents=True, exist_ok=True)
 
-    plt.figure(figsize=(10, 6))
-    shap.summary_plot(shap_values, X, show=False)
-    plt.title("SHAP Summary Plot - Brake Failure Prediction")
+    plt.figure(figsize=(12, 8))
+
+    # For multi-class, create a bar-style summary plot
+    if isinstance(shap_for_plot, list):
+        shap.summary_plot(
+            shap_for_plot, X,
+            plot_type="bar",
+            class_names=list(TARGET_NAMES.values()),
+            show=False,
+        )
+    else:
+        shap.summary_plot(shap_for_plot, X, show=False)
+
+    plt.title("SHAP Feature Importance - Maintenance Effectiveness Prediction")
     plt.tight_layout()
     plt.savefig(SHAP_PLOT_FILE, dpi=200, bbox_inches="tight")
     plt.close()
@@ -137,14 +163,14 @@ def save_shap_summary_plot(shap_values, X: pd.DataFrame):
 # ---------------------------------------------------------
 # Save feature importance from SHAP
 # ---------------------------------------------------------
-def save_feature_importance(shap_values, X: pd.DataFrame):
+def save_feature_importance(shap_combined, X: pd.DataFrame):
     """Save mean absolute SHAP values as feature importance."""
 
     IMPORTANCE_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     importance = pd.DataFrame({
         "feature": X.columns,
-        "mean_abs_shap_value": np.abs(shap_values).mean(axis=0),
+        "mean_abs_shap_value": shap_combined.mean(axis=0),
     })
 
     importance = importance.sort_values(
@@ -160,36 +186,37 @@ def save_feature_importance(shap_values, X: pd.DataFrame):
 # ---------------------------------------------------------
 # Save explained predictions
 # ---------------------------------------------------------
-def save_explained_predictions(model, X: pd.DataFrame, shap_values, df: pd.DataFrame):
+def save_explained_predictions(model, X: pd.DataFrame, shap_combined, df: pd.DataFrame):
     """Save predictions with top explanation features for each row."""
 
     PREDICTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     predictions = model.predict(X)
 
-    if hasattr(model, "predict_proba"):
-        risk_scores = model.predict_proba(X)[:, 1]
-    else:
-        risk_scores = predictions
-
     result = pd.DataFrame()
 
-    # Include identifier columns if available
-    for col in ["aircraft_id", "flight_cycle"]:
-        if col in df.columns:
-            result[col] = df[col]
+    # Include identifier column if available
+    if "aircraft_id" in df.columns:
+        result["aircraft_id"] = df["aircraft_id"].values
 
     result["predicted_label"] = predictions
-    result["predicted_risk_score"] = risk_scores
+    result["predicted_class"] = [TARGET_NAMES.get(p, str(p)) for p in predictions]
 
-    if "failure_label" in df.columns:
-        result["actual_label"] = df["failure_label"].values
+    if hasattr(model, "predict_proba"):
+        proba = model.predict_proba(X)
+        for i, name in TARGET_NAMES.items():
+            if i < proba.shape[1]:
+                result[f"prob_{name}"] = proba[:, i]
+
+    if "maintenance_effectiveness" in df.columns:
+        actual = df["maintenance_effectiveness"].values
+        result["actual_label"] = actual
+        result["actual_class"] = [TARGET_NAMES.get(int(a), str(a)) for a in actual]
 
     feature_names = X.columns.tolist()
-    abs_shap = np.abs(shap_values)
 
     def top_features(row_index, top_n=3):
-        idx = np.argsort(abs_shap[row_index])[::-1][:top_n]
+        idx = np.argsort(shap_combined[row_index])[::-1][:top_n]
         return ", ".join([feature_names[i] for i in idx])
 
     result["top_explanation_features"] = [
@@ -208,11 +235,11 @@ if __name__ == "__main__":
     df, model, features = load_resources()
     X = prepare_features(df, features)
 
-    shap_values = generate_shap_values(model, X)
+    shap_combined, shap_for_plot = generate_shap_values(model, X)
 
-    save_shap_summary_plot(shap_values, X)
-    importance = save_feature_importance(shap_values, X)
-    predictions = save_explained_predictions(model, X, shap_values, df)
+    save_shap_summary_plot(shap_for_plot, X)
+    importance = save_feature_importance(shap_combined, X)
+    predictions = save_explained_predictions(model, X, shap_combined, df)
 
     print("Explainability analysis completed successfully")
     print(f"Saved SHAP plot to: {SHAP_PLOT_FILE}")

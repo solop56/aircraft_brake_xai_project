@@ -4,18 +4,18 @@ clean_data.py
 Preprocessing script for the Aircraft Wheel Brake XAI prototype.
 
 Purpose:
-- Load raw Abuja aircraft wheel-brake prototype data
+- Load aviation fault maintenance dataset
 - Clean noisy operational records
 - Handle missing values
-- Standardize fields
+- Encode categorical features
 - Engineer simple model-ready features
 - Save cleaned dataset for model training
 
 Expected input:
-    data/raw/abuja_brake_data.csv
+    data/aviation_fault_maintenance_dataset.csv
 
 Output:
-    data/processed/abuja_brake_data_cleaned.csv
+    data/processed/aviation_fault_cleaned.csv
 """
 
 from pathlib import Path
@@ -28,42 +28,69 @@ from sklearn.impute import SimpleImputer
 # Project paths
 # ---------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parents[2]
-RAW_FILE = BASE_DIR / "data" / "raw" / "abuja_brake_data.csv"
-PROCESSED_FILE = BASE_DIR / "data" / "processed" / "abuja_brake_data_cleaned.csv"
+RAW_FILE = BASE_DIR / "data" / "aviation_fault_maintenance_dataset.csv"
+PROCESSED_FILE = BASE_DIR / "data" / "processed" / "aviation_fault_cleaned.csv"
 
 
 # ---------------------------------------------------------
 # Required / expected columns for the prototype
 # ---------------------------------------------------------
 NUMERIC_COLUMNS = [
-    "landing_count",
-    "taxi_time_min",
-    "brake_temp_c",
-    "wear_pin_pct",
-    "hydraulic_pressure",
-    "runway_length_m",
-    "ambient_temp_c",
-    "humidity_pct",
-    "days_since_last_maintenance",
+    "aircraft_age",
+    "flight_hours",
+    "maintenance_frequency",
+    "repair_time_hours",
+    "inspection_score",
+    "fault_occurrence_rate",
+    "fuel_efficiency",
+    "delay_minutes",
+    "safety_score",
+    "cnn_feature_1",
+    "cnn_feature_2",
+    "cnn_feature_3",
+    "cnn_feature_4",
+    "cnn_feature_5",
 ]
 
-OPTIONAL_COLUMNS = [
-    "aircraft_id",
-    "flight_cycle",
-    "maintenance_flag",
-    "failure_label",
+CATEGORICAL_COLUMNS = [
+    "fault_severity",
+    "subsystem",
 ]
+
+TARGET_COLUMN = "maintenance_effectiveness"
+
+ID_COLUMN = "aircraft_id"
+
+
+# ---------------------------------------------------------
+# Encoding maps
+# ---------------------------------------------------------
+SEVERITY_MAP = {"low": 0, "medium": 1, "high": 2}
+
+SUBSYSTEM_MAP = {
+    "avionics": 0,
+    "electrical": 1,
+    "engine": 2,
+    "hydraulics": 3,
+    "landing gear": 4,
+}
+
+TARGET_MAP = {
+    "needs improvement": 0,
+    "moderate": 1,
+    "effective": 2,
+}
 
 
 # ---------------------------------------------------------
 # Load data
 # ---------------------------------------------------------
 def load_data(file_path: Path) -> pd.DataFrame:
-    """Load raw CSV data from the data/raw folder."""
+    """Load raw CSV data."""
     if not file_path.exists():
         raise FileNotFoundError(
             f"Raw data file not found: {file_path}\n"
-            "Please place your dataset at: data/raw/abuja_brake_data.csv"
+            "Please place your dataset at: data/aviation_fault_maintenance_dataset.csv"
         )
 
     df = pd.read_csv(file_path)
@@ -99,42 +126,47 @@ def clean_invalid_values(df: pd.DataFrame) -> pd.DataFrame:
             df[col] = pd.to_numeric(df[col], errors="coerce")
 
     # Remove impossible value ranges
-    if "humidity_pct" in df.columns:
+    if "aircraft_age" in df.columns:
+        df.loc[df["aircraft_age"] < 0, "aircraft_age"] = np.nan
+
+    if "flight_hours" in df.columns:
+        df.loc[df["flight_hours"] < 0, "flight_hours"] = np.nan
+
+    if "maintenance_frequency" in df.columns:
+        df.loc[df["maintenance_frequency"] < 0, "maintenance_frequency"] = np.nan
+
+    if "repair_time_hours" in df.columns:
+        df.loc[df["repair_time_hours"] < 0, "repair_time_hours"] = np.nan
+
+    if "inspection_score" in df.columns:
         df.loc[
-            (df["humidity_pct"] < 0) | (df["humidity_pct"] > 100),
-            "humidity_pct"
+            (df["inspection_score"] < 0) | (df["inspection_score"] > 100),
+            "inspection_score"
         ] = np.nan
 
-    if "wear_pin_pct" in df.columns:
+    if "fault_occurrence_rate" in df.columns:
+        df.loc[df["fault_occurrence_rate"] < 0, "fault_occurrence_rate"] = np.nan
+
+    if "fuel_efficiency" in df.columns:
         df.loc[
-            (df["wear_pin_pct"] < 0) | (df["wear_pin_pct"] > 100),
-            "wear_pin_pct"
+            (df["fuel_efficiency"] < 0) | (df["fuel_efficiency"] > 100),
+            "fuel_efficiency"
         ] = np.nan
 
-    if "taxi_time_min" in df.columns:
-        df.loc[df["taxi_time_min"] < 0, "taxi_time_min"] = np.nan
+    if "delay_minutes" in df.columns:
+        df.loc[df["delay_minutes"] < 0, "delay_minutes"] = np.nan
 
-    if "brake_temp_c" in df.columns:
-        # Prototype safety range for brake temperature
+    if "safety_score" in df.columns:
         df.loc[
-            (df["brake_temp_c"] < 0) | (df["brake_temp_c"] > 600),
-            "brake_temp_c"
+            (df["safety_score"] < 0) | (df["safety_score"] > 100),
+            "safety_score"
         ] = np.nan
 
-    if "hydraulic_pressure" in df.columns:
-        df.loc[df["hydraulic_pressure"] < 0, "hydraulic_pressure"] = np.nan
-
-    if "runway_length_m" in df.columns:
-        df.loc[df["runway_length_m"] <= 0, "runway_length_m"] = np.nan
-
-    if "days_since_last_maintenance" in df.columns:
-        df.loc[
-            df["days_since_last_maintenance"] < 0,
-            "days_since_last_maintenance"
-        ] = np.nan
-
-    if "landing_count" in df.columns:
-        df.loc[df["landing_count"] < 0, "landing_count"] = np.nan
+    # CNN features should be in [0, 1]
+    for i in range(1, 6):
+        col = f"cnn_feature_{i}"
+        if col in df.columns:
+            df.loc[(df[col] < 0) | (df[col] > 1), col] = np.nan
 
     return df
 
@@ -155,33 +187,42 @@ def handle_missing_values(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------
-# Standardize categorical / flag columns
+# Encode categorical columns
 # ---------------------------------------------------------
-def standardize_flags(df: pd.DataFrame) -> pd.DataFrame:
-    """Convert maintenance_flag and failure_label into 0/1 values where present."""
+def encode_categoricals(df: pd.DataFrame) -> pd.DataFrame:
+    """Encode categorical columns into numeric values."""
     df = df.copy()
 
-    if "maintenance_flag" in df.columns:
-        df["maintenance_flag"] = (
-            df["maintenance_flag"]
+    if "fault_severity" in df.columns:
+        df["fault_severity"] = (
+            df["fault_severity"]
             .astype(str)
             .str.strip()
             .str.lower()
-            .map({
-                "yes": 1, "y": 1, "true": 1, "1": 1,
-                "no": 0, "n": 0, "false": 0, "0": 0,
-            })
-            .fillna(0)
-            .astype(int)
+            .map(SEVERITY_MAP)
         )
+        # Fill any unmapped values with the median
+        df["fault_severity"] = df["fault_severity"].fillna(1).astype(int)
 
-    if "failure_label" in df.columns:
-        df["failure_label"] = (
-            pd.to_numeric(df["failure_label"], errors="coerce")
-            .fillna(0)
-            .astype(int)
+    if "subsystem" in df.columns:
+        df["subsystem"] = (
+            df["subsystem"]
+            .astype(str)
+            .str.strip()
+            .str.lower()
+            .map(SUBSYSTEM_MAP)
         )
-        df["failure_label"] = df["failure_label"].clip(0, 1)
+        df["subsystem"] = df["subsystem"].fillna(0).astype(int)
+
+    if TARGET_COLUMN in df.columns:
+        df[TARGET_COLUMN] = (
+            df[TARGET_COLUMN]
+            .astype(str)
+            .str.strip()
+            .str.lower()
+            .map(TARGET_MAP)
+        )
+        df[TARGET_COLUMN] = df[TARGET_COLUMN].fillna(0).astype(int)
 
     return df
 
@@ -190,28 +231,31 @@ def standardize_flags(df: pd.DataFrame) -> pd.DataFrame:
 # Feature engineering
 # ---------------------------------------------------------
 def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Create simple predictive features for the brake-risk model."""
+    """Create simple predictive features for the maintenance effectiveness model."""
     df = df.copy()
 
-    if "brake_temp_c" in df.columns:
-        df["high_temp_flag"] = (df["brake_temp_c"] > 280).astype(int)
+    # Flight hours per year of aircraft age
+    if all(col in df.columns for col in ["flight_hours", "aircraft_age"]):
+        df["hours_per_age"] = (
+            df["flight_hours"] / np.maximum(df["aircraft_age"], 1)
+        )
 
-    if "wear_pin_pct" in df.columns:
-        df["low_wear_flag"] = (df["wear_pin_pct"] < 25).astype(int)
+    # Fault stress index: occurrence rate weighted by severity
+    if all(col in df.columns for col in ["fault_occurrence_rate", "fault_severity"]):
+        df["fault_stress_index"] = (
+            df["fault_occurrence_rate"] * (df["fault_severity"] + 1)
+        )
 
-    if "days_since_last_maintenance" in df.columns:
-        df["maintenance_due_flag"] = (
-            df["days_since_last_maintenance"] > 120
-        ).astype(int)
+    # Maintenance ratio: maintenance frequency relative to aircraft age
+    if all(col in df.columns for col in ["maintenance_frequency", "aircraft_age"]):
+        df["maintenance_ratio"] = (
+            df["maintenance_frequency"] / np.maximum(df["aircraft_age"], 1)
+        )
 
-    if all(col in df.columns for col in ["landing_count", "brake_temp_c", "wear_pin_pct"]):
-        df["stress_index"] = (
-            df["landing_count"] * df["brake_temp_c"]
-        ) / np.maximum(df["wear_pin_pct"], 1)
-
-    if all(col in df.columns for col in ["brake_temp_c", "taxi_time_min"]):
-        df["temp_per_taxi_min"] = (
-            df["brake_temp_c"] / np.maximum(df["taxi_time_min"], 1)
+    # Efficiency-safety ratio
+    if all(col in df.columns for col in ["fuel_efficiency", "safety_score"]):
+        df["efficiency_safety_ratio"] = (
+            df["fuel_efficiency"] / np.maximum(df["safety_score"], 1)
         )
 
     return df
@@ -226,7 +270,7 @@ def clean_pipeline(df: pd.DataFrame) -> pd.DataFrame:
     df = df.drop_duplicates()
     df = clean_invalid_values(df)
     df = handle_missing_values(df)
-    df = standardize_flags(df)
+    df = encode_categoricals(df)
     df = engineer_features(df)
     return df
 
@@ -254,6 +298,6 @@ if __name__ == "__main__":
     print(f"Rows after cleaning: {cleaned_df.shape[0]}")
     print(f"Columns after cleaning: {cleaned_df.shape[1]}")
 
-    if "failure_label" in cleaned_df.columns:
-        print("\nFailure label distribution:")
-        print(cleaned_df["failure_label"].value_counts())
+    if TARGET_COLUMN in cleaned_df.columns:
+        print("\nMaintenance effectiveness distribution:")
+        print(cleaned_df[TARGET_COLUMN].value_counts())

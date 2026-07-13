@@ -4,17 +4,17 @@ train_model.py
 Model training script for the Aircraft Wheel Brake XAI prototype.
 
 Purpose:
-- Load cleaned Abuja aircraft wheel-brake prototype data
+- Load cleaned aviation fault maintenance data
 - Select model features and target label
-- Train a quick Random Forest classification model
+- Train a Random Forest classification model (multi-class)
 - Evaluate model performance
 - Save trained model and useful outputs
 
 Expected input:
-    data/processed/abuja_brake_data_cleaned.csv
+    data/processed/aviation_fault_cleaned.csv
 
 Outputs:
-    outputs/models/brake_failure_model.pkl
+    outputs/models/maintenance_effectiveness_model.pkl
     outputs/models/model_features.json
     outputs/reports/model_report.txt
     outputs/plots/confusion_matrix.png
@@ -44,9 +44,9 @@ from sklearn.metrics import (
 # ---------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parents[2]
 
-PROCESSED_FILE = BASE_DIR / "data" / "processed" / "abuja_brake_data_cleaned.csv"
+PROCESSED_FILE = BASE_DIR / "data" / "processed" / "aviation_fault_cleaned.csv"
 
-MODEL_FILE = BASE_DIR / "outputs" / "models" / "brake_failure_model.pkl"
+MODEL_FILE = BASE_DIR / "outputs" / "models" / "maintenance_effectiveness_model.pkl"
 FEATURES_FILE = BASE_DIR / "outputs" / "models" / "model_features.json"
 REPORT_FILE = BASE_DIR / "outputs" / "reports" / "model_report.txt"
 CONFUSION_MATRIX_FILE = BASE_DIR / "outputs" / "plots" / "confusion_matrix.png"
@@ -56,24 +56,32 @@ CONFUSION_MATRIX_FILE = BASE_DIR / "outputs" / "plots" / "confusion_matrix.png"
 # Candidate model features
 # ---------------------------------------------------------
 CANDIDATE_FEATURES = [
-    "landing_count",
-    "taxi_time_min",
-    "brake_temp_c",
-    "wear_pin_pct",
-    "hydraulic_pressure",
-    "runway_length_m",
-    "ambient_temp_c",
-    "humidity_pct",
-    "days_since_last_maintenance",
-    "maintenance_flag",
-    "high_temp_flag",
-    "low_wear_flag",
-    "maintenance_due_flag",
-    "stress_index",
-    "temp_per_taxi_min",
+    "aircraft_age",
+    "flight_hours",
+    "maintenance_frequency",
+    "repair_time_hours",
+    "inspection_score",
+    "fault_severity",
+    "fault_occurrence_rate",
+    "subsystem",
+    "fuel_efficiency",
+    "delay_minutes",
+    "safety_score",
+    "cnn_feature_1",
+    "cnn_feature_2",
+    "cnn_feature_3",
+    "cnn_feature_4",
+    "cnn_feature_5",
+    # Engineered features
+    "hours_per_age",
+    "fault_stress_index",
+    "maintenance_ratio",
+    "efficiency_safety_ratio",
 ]
 
-TARGET_COLUMN = "failure_label"
+TARGET_COLUMN = "maintenance_effectiveness"
+
+TARGET_NAMES = ["Needs Improvement", "Moderate", "Effective"]
 
 
 # ---------------------------------------------------------
@@ -102,7 +110,7 @@ def prepare_training_data(df: pd.DataFrame):
     if TARGET_COLUMN not in df.columns:
         raise ValueError(
             f"Target column '{TARGET_COLUMN}' not found in dataset.\n"
-            "Please ensure your data contains failure_label with values 0 or 1."
+            "Please ensure your data contains maintenance_effectiveness."
         )
 
     available_features = [
@@ -113,14 +121,12 @@ def prepare_training_data(df: pd.DataFrame):
     if not available_features:
         raise ValueError("No valid model features found in the cleaned dataset.")
 
-    # Ensure target is binary integer
+    # Ensure target is integer (0, 1, 2)
     df[TARGET_COLUMN] = (
         pd.to_numeric(df[TARGET_COLUMN], errors="coerce")
         .fillna(0)
         .astype(int)
     )
-
-    df[TARGET_COLUMN] = df[TARGET_COLUMN].clip(0, 1)
 
     X = df[available_features]
     y = df[TARGET_COLUMN]
@@ -139,13 +145,12 @@ def split_data(X, y):
     """
     Split data into training and testing sets.
 
-    Stratification is used only when both classes exist
-    and each class has enough samples.
+    Stratification is used when each class has enough samples.
     """
 
     class_counts = y.value_counts()
 
-    can_stratify = y.nunique() == 2 and class_counts.min() >= 2
+    can_stratify = class_counts.min() >= 2
 
     if can_stratify:
         return train_test_split(
@@ -193,21 +198,26 @@ def evaluate_model(model, X_test, y_test) -> str:
     y_pred = model.predict(X_test)
 
     accuracy = accuracy_score(y_test, y_pred)
-    precision = precision_score(y_test, y_pred, zero_division=0)
-    recall = recall_score(y_test, y_pred, zero_division=0)
-    f1 = f1_score(y_test, y_pred, zero_division=0)
+    precision = precision_score(y_test, y_pred, average="weighted", zero_division=0)
+    recall = recall_score(y_test, y_pred, average="weighted", zero_division=0)
+    f1 = f1_score(y_test, y_pred, average="weighted", zero_division=0)
 
-    report = classification_report(y_test, y_pred, zero_division=0)
+    report = classification_report(
+        y_test, y_pred,
+        target_names=TARGET_NAMES,
+        zero_division=0,
+    )
 
     full_report = f"""
-Aircraft Wheel Brake Failure Prediction Model Report
-====================================================
+Aviation Maintenance Effectiveness Prediction - Model Report
+=============================================================
 
 Model: RandomForestClassifier
-Target: failure_label
+Target: maintenance_effectiveness
+Classes: {', '.join(TARGET_NAMES)}
 
-Summary Metrics
----------------
+Summary Metrics (weighted average)
+-----------------------------------
 Accuracy : {accuracy:.4f}
 Precision: {precision:.4f}
 Recall   : {recall:.4f}
@@ -247,10 +257,13 @@ def save_outputs(model, features, report, X_test, y_test):
     y_pred = model.predict(X_test)
     cm = confusion_matrix(y_test, y_pred)
 
-    disp = ConfusionMatrixDisplay(confusion_matrix=cm)
+    disp = ConfusionMatrixDisplay(
+        confusion_matrix=cm,
+        display_labels=TARGET_NAMES,
+    )
     disp.plot(cmap="Blues")
 
-    plt.title("Confusion Matrix - Brake Failure Prediction")
+    plt.title("Confusion Matrix - Maintenance Effectiveness Prediction")
     plt.tight_layout()
     plt.savefig(CONFUSION_MATRIX_FILE, dpi=200)
     plt.close()
