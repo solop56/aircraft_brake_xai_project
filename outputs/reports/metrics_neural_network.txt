@@ -1,0 +1,30 @@
+============================================================
+Model : Neural Network
+============================================================
+
+Performance Metrics
+----------------------------------------
+  Accuracy      : 0.9010
+  Precision     : 0.8999
+  Recall        : 0.9010
+  F1-Score      : 0.9002
+  MAE           : 0.0990
+  Training Time : 2.68s
+
+Cross-Validation F1 (3-fold)
+  Scores : 0.8990, 0.8691, 0.9040
+  Mean   : 0.8907
+  Std    : 0.0154
+
+Classification Report
+----------------------------------------
+                   precision    recall  f1-score   support
+
+Needs Improvement       0.93      0.96      0.94       578
+         Moderate       0.84      0.82      0.83       294
+        Effective       0.89      0.84      0.86       128
+
+         accuracy                           0.90      1000
+        macro avg       0.89      0.87      0.88      1000
+     weighted avg       0.90      0.90      0.90      1000
+

@@ -1,114 +1,100 @@
 """
-main.py
+main.py — Predictive Analytics Pipeline Entry Point
 
-Entry point for the Aircraft Wheel Brake XAI prototype.
+Objectives
+----------
+1. Examine operational data (sensor readings, maintenance records, event logs)
+2. Run a modular ETL pipeline (collect -> clean -> transform -> validate -> save)
+3. Train 5 ML prediction models: Random Forest, XGBoost, SVM, Neural Network, LSTM
+4. Evaluate & compare: Accuracy, Precision, Recall, F1-Score, MAE per model
 
-Runs the full pipeline:
-1. Data cleaning & preprocessing
-2. Model training & evaluation
-3. SHAP explainability analysis
+Outputs
+-------
+  data/processed/operational_data_clean.csv       ← ETL output
+  outputs/models/                                 ← Saved model files (5)
+  outputs/plots/confusion_matrix_<model>.png      ← Per-model (5)
+  outputs/plots/feature_importance_<model>.png    ← Per-model (5)
+  outputs/plots/model_comparison_bar.png          ← All models vs metrics
+  outputs/plots/model_comparison_line.png         ← Line chart comparison
+  outputs/plots/model_comparison_area.png         ← Area chart comparison
+  outputs/plots/model_comparison_candlestick.png  ← CV F1 distribution
+  outputs/reports/metrics_<model>.txt             ← Per-model (5)
+  outputs/reports/model_comparison.csv            ← All metrics in one table
 """
 
 from pathlib import Path
 import sys
+import time
 
-# Ensure project root is on the path
 BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR))
 
-from src.preprocessing.clean_data import (
-    load_data,
-    clean_pipeline,
-    save_data,
-    RAW_FILE,
-    PROCESSED_FILE,
-    TARGET_COLUMN,
-)
-from src.modeling.train_model import (
-    load_cleaned_data,
-    prepare_training_data,
-    split_data,
-    train_random_forest,
-    evaluate_model,
-    save_outputs,
-    PROCESSED_FILE as TRAIN_INPUT,
-    MODEL_FILE,
-    FEATURES_FILE,
-    REPORT_FILE,
-    CONFUSION_MATRIX_FILE,
-)
-from src.explainability.explain_with_shap import (
-    load_resources,
-    prepare_features,
-    generate_shap_values,
-    save_shap_summary_plot,
-    save_feature_importance,
-    save_explained_predictions,
-    SHAP_PLOT_FILE,
-    IMPORTANCE_FILE,
-    PREDICTIONS_FILE,
-)
+from src.etl.pipeline import run_etl_pipeline
+from src.modeling.compare import run_all_models
 
 
-def main():
-    print("=" * 60)
-    print("  Aircraft Maintenance Effectiveness XAI Pipeline")
-    print("=" * 60)
+def header(title: str) -> None:
+    print("\n" + "=" * 62)
+    print(f"  {title}")
+    print("=" * 62)
 
-    # ---- Step 1: Data Cleaning ----
-    print("\n[Step 1/3] Cleaning data...")
-    raw_df = load_data(RAW_FILE)
-    cleaned_df = clean_pipeline(raw_df)
-    save_data(cleaned_df, PROCESSED_FILE)
 
-    print(f"  Input:   {RAW_FILE}")
-    print(f"  Output:  {PROCESSED_FILE}")
-    print(f"  Rows:    {cleaned_df.shape[0]}")
-    print(f"  Columns: {cleaned_df.shape[1]}")
+def section(step: int, total: int, label: str) -> None:
+    print(f"\n[Step {step}/{total}] {label}")
+    print("-" * 50)
 
-    if TARGET_COLUMN in cleaned_df.columns:
-        print(f"\n  Target distribution:")
-        for label, count in cleaned_df[TARGET_COLUMN].value_counts().items():
-            print(f"    {label}: {count}")
 
-    # ---- Step 2: Model Training ----
-    print("\n[Step 2/3] Training model...")
-    df = load_cleaned_data(TRAIN_INPUT)
-    X, y, features = prepare_training_data(df)
+def main() -> None:
+    t0 = time.time()
 
-    print(f"  Features used: {len(features)}")
+    header("Predictive Analytics Pipeline — Operational Data")
+    print(
+        "\n  Objectives:\n"
+        "  1. Examine sensor, maintenance & event log data\n"
+        "  2. Modular ETL: collect -> clean -> transform -> validate\n"
+        "  3. Train 5 ML models: RF, XGBoost, SVM, NN, LSTM\n"
+        "  4. Evaluate: Accuracy, Precision, Recall, F1, MAE\n"
+    )
 
-    X_train, X_test, y_train, y_test = split_data(X, y)
-    model = train_random_forest(X_train, y_train)
-    report = evaluate_model(model, X_test, y_test)
-    save_outputs(model, features, report, X_test, y_test)
+    # -- Step 1: ETL Pipeline --------------------------------------
+    section(1, 2, "ETL Pipeline")
+    df = run_etl_pipeline()
 
-    print(report)
-    print(f"  Model saved to:            {MODEL_FILE}")
-    print(f"  Confusion matrix saved to: {CONFUSION_MATRIX_FILE}")
+    print(f"\n  Dataset summary:")
+    print(f"    Rows     : {df.shape[0]:,}")
+    print(f"    Columns  : {df.shape[1]}")
 
-    # ---- Step 3: SHAP Explainability ----
-    print("\n[Step 3/3] Running SHAP explainability analysis...")
-    df, model, features = load_resources()
-    X = prepare_features(df, features)
+    if "maintenance_effectiveness" in df.columns:
+        dist = df["maintenance_effectiveness"].value_counts().sort_index()
+        label_map = {0: "Needs Improvement", 1: "Moderate", 2: "Effective"}
+        print(f"    Target distribution:")
+        for k, v in dist.items():
+            print(f"      {label_map.get(k, k)}: {v:,}")
 
-    shap_combined, shap_for_plot = generate_shap_values(model, X)
+    # -- Step 2: Model Training & Evaluation ----------------------
+    section(2, 2, "Model Training, Evaluation & Comparison")
+    results = run_all_models()
 
-    save_shap_summary_plot(shap_for_plot, X)
-    importance = save_feature_importance(shap_combined, X)
-    predictions = save_explained_predictions(model, X, shap_combined, df)
+    # -- Final Summary ---------------------------------------------
+    elapsed = time.time() - t0
+    header("Pipeline Complete")
 
-    print(f"  SHAP plot saved to:        {SHAP_PLOT_FILE}")
-    print(f"  Feature importance:        {IMPORTANCE_FILE}")
-    print(f"  Explained predictions:     {PREDICTIONS_FILE}")
+    print("\n  Model Performance Summary")
+    print(f"  {'Model':<22} {'Accuracy':>9} {'Precision':>10} "
+          f"{'Recall':>8} {'F1':>8} {'MAE':>7} {'Time(s)':>8}")
+    print(f"  {'-' * 76}")
+    for r in results:
+        print(
+            f"  {r.name:<22} {r.accuracy:>9.4f} {r.precision:>10.4f} "
+            f"{r.recall:>8.4f} {r.f1:>8.4f} {r.mae:>7.4f} {r.training_time_s:>8.2f}"
+        )
 
-    print("\n  Top 5 most important features:")
-    for _, row in importance.head(5).iterrows():
-        print(f"    {row['feature']}: {row['mean_abs_shap_value']:.4f}")
-
-    print("\n" + "=" * 60)
-    print("  Pipeline completed successfully!")
-    print("=" * 60)
+    print(f"\n  Outputs saved to:")
+    print(f"    outputs/plots/   — {10 + 4} chart files")
+    print(f"    outputs/reports/ — {len(results)} metric reports + model_comparison.csv")
+    print(f"    outputs/models/  — {len(results)} saved model files")
+    print(f"\n  Total runtime: {elapsed:.1f}s")
+    print("=" * 62)
 
 
 if __name__ == "__main__":

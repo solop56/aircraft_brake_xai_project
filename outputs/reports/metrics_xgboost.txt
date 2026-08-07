@@ -1,0 +1,30 @@
+============================================================
+Model : XGBoost
+============================================================
+
+Performance Metrics
+----------------------------------------
+  Accuracy      : 0.9990
+  Precision     : 0.9990
+  Recall        : 0.9990
+  F1-Score      : 0.9990
+  MAE           : 0.0010
+  Training Time : 0.99s
+
+Cross-Validation F1 (3-fold)
+  Scores : 0.9992, 0.9992, 0.9963
+  Mean   : 0.9983
+  Std    : 0.0014
+
+Classification Report
+----------------------------------------
+                   precision    recall  f1-score   support
+
+Needs Improvement       1.00      1.00      1.00       578
+         Moderate       1.00      1.00      1.00       294
+        Effective       0.99      1.00      1.00       128
+
+         accuracy                           1.00      1000
+        macro avg       1.00      1.00      1.00      1000
+     weighted avg       1.00      1.00      1.00      1000
+

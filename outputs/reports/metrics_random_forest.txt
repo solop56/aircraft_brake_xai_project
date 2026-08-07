@@ -1,0 +1,30 @@
+============================================================
+Model : Random Forest
+============================================================
+
+Performance Metrics
+----------------------------------------
+  Accuracy      : 0.9980
+  Precision     : 0.9980
+  Recall        : 0.9980
+  F1-Score      : 0.9980
+  MAE           : 0.0020
+  Training Time : 0.52s
+
+Cross-Validation F1 (3-fold)
+  Scores : 0.9917, 0.9970, 0.9947
+  Mean   : 0.9945
+  Std    : 0.0022
+
+Classification Report
+----------------------------------------
+                   precision    recall  f1-score   support
+
+Needs Improvement       1.00      1.00      1.00       578
+         Moderate       1.00      1.00      1.00       294
+        Effective       1.00      0.99      1.00       128
+
+         accuracy                           1.00      1000
+        macro avg       1.00      1.00      1.00      1000
+     weighted avg       1.00      1.00      1.00      1000
+

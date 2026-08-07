@@ -1,0 +1,30 @@
+============================================================
+Model : SVM
+============================================================
+
+Performance Metrics
+----------------------------------------
+  Accuracy      : 0.8150
+  Precision     : 0.8215
+  Recall        : 0.8150
+  F1-Score      : 0.8175
+  MAE           : 0.1880
+  Training Time : 2.71s
+
+Cross-Validation F1 (3-fold)
+  Scores : 0.8194, 0.8142, 0.8174
+  Mean   : 0.8170
+  Std    : 0.0021
+
+Classification Report
+----------------------------------------
+                   precision    recall  f1-score   support
+
+Needs Improvement       0.91      0.86      0.88       578
+         Moderate       0.68      0.73      0.70       294
+        Effective       0.76      0.80      0.78       128
+
+         accuracy                           0.81      1000
+        macro avg       0.78      0.80      0.79      1000
+     weighted avg       0.82      0.81      0.82      1000
+

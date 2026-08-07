@@ -1,0 +1,30 @@
+============================================================
+Model : LSTM (Sequential)
+============================================================
+
+Performance Metrics
+----------------------------------------
+  Accuracy      : 0.6791
+  Precision     : 0.6676
+  Recall        : 0.6791
+  F1-Score      : 0.6703
+  MAE           : 0.3340
+  Training Time : 5.75s
+
+Cross-Validation F1 (3-fold)
+  Scores : 0.6223, 0.6381, 0.6261
+  Mean   : 0.6288
+  Std    : 0.0068
+
+Classification Report
+----------------------------------------
+                   precision    recall  f1-score   support
+
+Needs Improvement       0.79      0.85      0.82       571
+         Moderate       0.48      0.48      0.48       293
+        Effective       0.54      0.35      0.43       127
+
+         accuracy                           0.68       991
+        macro avg       0.60      0.56      0.58       991
+     weighted avg       0.67      0.68      0.67       991
+
