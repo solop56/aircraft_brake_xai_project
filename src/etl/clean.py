@@ -1,10 +1,10 @@
-﻿"""
+"""
 clean.py — ETL Stage 2: Data Cleaning & Validation
 
 Responsibilities:
   - Standardise column names (snake_case)
   - Remove duplicate records
-  - Cast and range-validate all numeric fields (maintenance + sensor + event)
+  - Cast and range-validate all numeric fields
   - Handle missing values via median imputation
   - Encode categorical columns (ordinal)
   - Encode the target label
@@ -39,20 +39,7 @@ NUMERIC_MAINTENANCE = [
     "cnn_feature_5",
 ]
 
-NUMERIC_SENSORS = [
-    "sensor_temperature_c",
-    "sensor_pressure_psi",
-    "sensor_vibration_rms",
-]
-
-NUMERIC_EVENTS = [
-    "event_inspection_passed",
-    "event_fault_detected",
-    "event_maintenance_triggered",
-    "event_severity_score",
-]
-
-ALL_NUMERIC = NUMERIC_MAINTENANCE + NUMERIC_SENSORS + NUMERIC_EVENTS
+ALL_NUMERIC = NUMERIC_MAINTENANCE
 
 CATEGORICAL_COLUMNS = ["fault_severity", "subsystem"]
 TARGET_COLUMN = "maintenance_effectiveness"
@@ -88,13 +75,7 @@ VALUE_RANGES = {
     "cnn_feature_3": (0, 1),
     "cnn_feature_4": (0, 1),
     "cnn_feature_5": (0, 1),
-    "sensor_temperature_c": (0, 500),
-    "sensor_pressure_psi": (0, 500),
-    "sensor_vibration_rms": (0, 50),
-    "event_inspection_passed": (0, 1),
-    "event_fault_detected": (0, 1),
-    "event_maintenance_triggered": (0, 1),
-    "event_severity_score": (0, 10),
+
 }
 
 

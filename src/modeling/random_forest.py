@@ -46,6 +46,7 @@ def run(X_train, X_test, y_train, y_test, feature_names: list) -> ModelResult:
 
     model, train_time = train_random_forest(X_train, y_train)
     y_pred = model.predict(X_test)
+    y_pred_proba = model.predict_proba(X_test)
 
     # Cross-validation (3-fold F1 weighted)
     print("  Running cross-validation...")
@@ -67,6 +68,7 @@ def run(X_train, X_test, y_train, y_test, feature_names: list) -> ModelResult:
         feature_names=feature_names,
         feature_importances=model.feature_importances_,
         training_time_s=train_time,
+        y_pred_proba=y_pred_proba,
         cv_scores=cv,
         report_text=report,
     )

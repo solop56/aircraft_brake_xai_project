@@ -14,10 +14,8 @@ Outputs
   outputs/models/                                 ← Saved model files (5)
   outputs/plots/confusion_matrix_<model>.png      ← Per-model (5)
   outputs/plots/feature_importance_<model>.png    ← Per-model (5)
-  outputs/plots/model_comparison_bar.png          ← All models vs metrics
   outputs/plots/model_comparison_line.png         ← Line chart comparison
   outputs/plots/model_comparison_area.png         ← Area chart comparison
-  outputs/plots/model_comparison_candlestick.png  ← CV F1 distribution
   outputs/reports/metrics_<model>.txt             ← Per-model (5)
   outputs/reports/model_comparison.csv            ← All metrics in one table
 """
@@ -80,17 +78,16 @@ def main() -> None:
     header("Pipeline Complete")
 
     print("\n  Model Performance Summary")
-    print(f"  {'Model':<22} {'Accuracy':>9} {'Precision':>10} "
-          f"{'Recall':>8} {'F1':>8} {'MAE':>7} {'Time(s)':>8}")
-    print(f"  {'-' * 76}")
+    print(f"  {'Model':<22} {'Acc':>8} {'Prec':>8} {'Rec':>8} {'F1':>8} {'MAE':>8}")
+    print(f"  {'-' * 66}")
     for r in results:
         print(
-            f"  {r.name:<22} {r.accuracy:>9.4f} {r.precision:>10.4f} "
-            f"{r.recall:>8.4f} {r.f1:>8.4f} {r.mae:>7.4f} {r.training_time_s:>8.2f}"
+            f"  {r.name:<22} {r.accuracy:>8.4f} {r.precision:>8.4f} {r.recall:>8.4f} "
+            f"{r.f1:>8.4f} {r.mae:>8.4f}"
         )
 
     print(f"\n  Outputs saved to:")
-    print(f"    outputs/plots/   — {10 + 4} chart files")
+    print(f"    outputs/plots/   — Confusion matrices, feature importances, line & area charts")
     print(f"    outputs/reports/ — {len(results)} metric reports + model_comparison.csv")
     print(f"    outputs/models/  — {len(results)} saved model files")
     print(f"\n  Total runtime: {elapsed:.1f}s")

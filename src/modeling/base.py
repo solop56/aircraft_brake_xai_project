@@ -24,6 +24,8 @@ from sklearn.metrics import (
     recall_score,
     f1_score,
     mean_absolute_error,
+    mean_squared_error,
+    roc_auc_score,
     confusion_matrix,
     classification_report,
 )
@@ -68,6 +70,9 @@ class ModelResult:
     recall: float
     f1: float
     mae: float
+    rmse: float                     # Root Mean Squared Error
+    mape: float                     # Mean Absolute Percentage Error (%)
+    roc_auc: float                  # ROC-AUC (weighted OvR)
     training_time_s: float          # wall-clock training time in seconds
     confusion_mat: np.ndarray
     feature_names: list
@@ -88,16 +93,35 @@ def evaluate_classifier(
     feature_names: list,
     feature_importances: np.ndarray,
     training_time_s: float = 0.0,
+    y_pred_proba: np.ndarray = None,
     cv_scores: np.ndarray = None,
     report_text: str = "",
 ) -> ModelResult:
     """Compute all performance metrics and return a ModelResult."""
-    acc = accuracy_score(y_true, y_pred)
-    pre = precision_score(y_true, y_pred, average="weighted", zero_division=0)
-    rec = recall_score(y_true, y_pred, average="weighted", zero_division=0)
-    f1 = f1_score(y_true, y_pred, average="weighted", zero_division=0)
-    mae = mean_absolute_error(y_true, y_pred)
-    cm = confusion_matrix(y_true, y_pred)
+    acc  = accuracy_score(y_true, y_pred)
+    pre  = precision_score(y_true, y_pred, average="weighted", zero_division=0)
+    rec  = recall_score(y_true, y_pred, average="weighted", zero_division=0)
+    f1   = f1_score(y_true, y_pred, average="weighted", zero_division=0)
+    mae  = mean_absolute_error(y_true, y_pred)
+    rmse = float(np.sqrt(mean_squared_error(y_true, y_pred)))
+    cm   = confusion_matrix(y_true, y_pred)
+
+    # MAPE — smoothed denominator avoids division by zero for class label 0
+    mape = float(
+        np.mean(np.abs(y_true - y_pred) / (np.abs(y_true) + 1)) * 100
+    )
+
+    # ROC-AUC — requires probability estimates (OvR weighted multi-class)
+    if y_pred_proba is not None:
+        try:
+            roc_auc = float(
+                roc_auc_score(y_true, y_pred_proba,
+                              multi_class="ovr", average="weighted")
+            )
+        except Exception:
+            roc_auc = 0.0
+    else:
+        roc_auc = 0.0
 
     if not report_text:
         report_text = classification_report(
@@ -111,6 +135,9 @@ def evaluate_classifier(
         recall=rec,
         f1=f1,
         mae=mae,
+        rmse=rmse,
+        mape=mape,
+        roc_auc=roc_auc,
         training_time_s=training_time_s,
         confusion_mat=cm,
         feature_names=list(feature_names),
@@ -124,54 +151,64 @@ def evaluate_classifier(
 # Confusion matrix plot
 # ------------------------------------------------------------------
 def plot_confusion_matrix(result: ModelResult) -> None:
-    """Save a styled confusion matrix for a single model."""
+    """Save a high-contrast, presentation-ready confusion matrix."""
     PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    with plt.rc_context(CHART_STYLE):
-        fig, ax = plt.subplots(figsize=(7, 6))
+    cm_norm = result.confusion_mat.astype(float)
+    row_sums = cm_norm.sum(axis=1, keepdims=True)
+    cm_pct = np.where(row_sums != 0, cm_norm / np.maximum(row_sums, 1e-9), 0.0) * 100
+    n = len(TARGET_NAMES)
 
-        cm_norm = result.confusion_mat.astype(float)
-        row_sums = cm_norm.sum(axis=1, keepdims=True)
-        cm_pct = np.where(row_sums != 0, cm_norm / np.maximum(row_sums, 1e-9), 0.0) * 100
+    # White figure background for maximum readability
+    fig, ax = plt.subplots(figsize=(8, 7))
+    fig.patch.set_facecolor("white")
+    ax.set_facecolor("white")
 
-        im = ax.imshow(cm_pct, interpolation="nearest", cmap="Blues", vmin=0, vmax=100)
-        cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-        cbar.set_label("Row %", color="#EAEAEA")
-        cbar.ax.yaxis.set_tick_params(color="#EAEAEA")
-        plt.setp(cbar.ax.yaxis.get_ticklabels(), color="#EAEAEA")
+    # Diverging colormap: green (good/high) to red (bad/low)
+    cmap = plt.colormaps["RdYlGn"]   # green = high %, red = low %
+    im = ax.imshow(cm_pct, interpolation="nearest", cmap=cmap, vmin=0, vmax=100)
 
-        n = len(TARGET_NAMES)
-        ax.set_xticks(range(n))
-        ax.set_yticks(range(n))
-        ax.set_xticklabels(TARGET_NAMES, rotation=30, ha="right", fontsize=9)
-        ax.set_yticklabels(TARGET_NAMES, fontsize=9)
+    cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    cbar.set_label("Row %", color="#222222", fontsize=11)
+    cbar.ax.yaxis.set_tick_params(color="#222222")
+    plt.setp(cbar.ax.yaxis.get_ticklabels(), color="#222222")
 
-        thresh = 50
-        for i in range(n):
-            for j in range(n):
-                count = result.confusion_mat[i, j]
-                pct = cm_pct[i, j]
-                color = "white" if pct < thresh else "#111122"
-                ax.text(
-                    j, i,
-                    f"{count}\n({pct:.1f}%)",
-                    ha="center", va="center",
-                    fontsize=9, color=color,
-                )
+    ax.set_xticks(range(n))
+    ax.set_yticks(range(n))
+    ax.set_xticklabels(TARGET_NAMES, rotation=30, ha="right", fontsize=11,
+                       color="#111111", fontweight="bold")
+    ax.set_yticklabels(TARGET_NAMES, fontsize=11, color="#111111", fontweight="bold")
 
-        ax.set_xlabel("Predicted Label", fontsize=11, labelpad=10)
-        ax.set_ylabel("True Label", fontsize=11, labelpad=10)
-        ax.set_title(
-            f"Confusion Matrix — {result.name}\n"
-            f"Accuracy: {result.accuracy:.3f}  |  F1: {result.f1:.3f}",
-            fontsize=12, pad=14,
-        )
-        fig.tight_layout()
+    for i in range(n):
+        for j in range(n):
+            count = result.confusion_mat[i, j]
+            pct   = cm_pct[i, j]
+            # Dark text on bright cells, white text on dark cells
+            text_color = "#111111" if pct < 55 else "white"
+            ax.text(
+                j, i,
+                f"{count}\n({pct:.1f}%)",
+                ha="center", va="center",
+                fontsize=12, color=text_color, fontweight="bold",
+            )
 
-        safe_name = result.name.lower().replace(" ", "_")
-        out = PLOTS_DIR / f"confusion_matrix_{safe_name}.png"
-        fig.savefig(out, dpi=180, bbox_inches="tight", facecolor=fig.get_facecolor())
-        plt.close(fig)
+    ax.set_xlabel("Predicted Label", fontsize=13, labelpad=12, color="#111111")
+    ax.set_ylabel("True Label",      fontsize=13, labelpad=12, color="#111111")
+    ax.set_title(
+        f"Confusion Matrix  |  {result.name}\n"
+        f"Accuracy: {result.accuracy:.3f}   F1: {result.f1:.3f}   "
+        f"Training Time: {result.training_time_s:.2f}s",
+        fontsize=13, pad=14, color="#111111", fontweight="bold",
+    )
+    ax.tick_params(colors="#111111")
+    for spine in ax.spines.values():
+        spine.set_edgecolor("#CCCCCC")
+
+    fig.tight_layout()
+    safe_name = result.name.lower().replace(" ", "_")
+    out = PLOTS_DIR / f"confusion_matrix_{safe_name}.png"
+    fig.savefig(out, dpi=200, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
     print(f"    Saved -> {out.name}")
 
 
@@ -257,7 +294,10 @@ def save_metrics_report(result: ModelResult) -> None:
         f"  Precision     : {result.precision:.4f}\n"
         f"  Recall        : {result.recall:.4f}\n"
         f"  F1-Score      : {result.f1:.4f}\n"
+        f"  ROC-AUC       : {result.roc_auc:.4f}\n"
         f"  MAE           : {result.mae:.4f}\n"
+        f"  RMSE          : {result.rmse:.4f}\n"
+        f"  MAPE          : {result.mape:.2f}%\n"
         f"  Training Time : {result.training_time_s:.2f}s\n"
         f"{cv_line}\n"
         f"Classification Report\n"

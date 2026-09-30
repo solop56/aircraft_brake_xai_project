@@ -250,6 +250,7 @@ def run(X_train, X_test, y_train, y_test, feature_names: list) -> ModelResult:
             X_tr_seq, X_te_seq, y_tr_seq, y_te_seq,
         )
         train_time = time.time() - t0
+        y_pred_proba = pipe.predict_proba(X_te_flat)
         y_te_seq_used = y_te_seq
 
         # Permutation importance on flattened features
@@ -287,12 +288,22 @@ def run(X_train, X_test, y_train, y_test, feature_names: list) -> ModelResult:
         joblib.dump(pipe, str(MODEL_FILE) + "_fallback.pkl")
 
     # Metrics use the window-aligned test labels
-    acc = accuracy_score(y_te_seq, y_pred)
-    pre = precision_score(y_te_seq, y_pred, average="weighted", zero_division=0)
-    rec = recall_score(y_te_seq, y_pred, average="weighted", zero_division=0)
-    f1 = f1_score(y_te_seq, y_pred, average="weighted", zero_division=0)
-    mae = mean_absolute_error(y_te_seq, y_pred)
-    cm = confusion_matrix(y_te_seq, y_pred)
+    from sklearn.metrics import mean_squared_error, roc_auc_score  # noqa: PLC0415
+    acc  = accuracy_score(y_te_seq, y_pred)
+    pre  = precision_score(y_te_seq, y_pred, average="weighted", zero_division=0)
+    rec  = recall_score(y_te_seq, y_pred, average="weighted", zero_division=0)
+    f1   = f1_score(y_te_seq, y_pred, average="weighted", zero_division=0)
+    mae  = mean_absolute_error(y_te_seq, y_pred)
+    rmse = float(np.sqrt(mean_squared_error(y_te_seq, y_pred)))
+    mape = float(np.mean(np.abs(y_te_seq - y_pred) / (np.abs(y_te_seq) + 1)) * 100)
+    cm   = confusion_matrix(y_te_seq, y_pred)
+    try:
+        roc_auc = float(
+            roc_auc_score(y_te_seq, y_pred_proba,
+                          multi_class="ovr", average="weighted")
+        )
+    except Exception:
+        roc_auc = 0.0
     report_text = classification_report(
         y_te_seq, y_pred, target_names=TARGET_NAMES, zero_division=0
     )
@@ -304,6 +315,9 @@ def run(X_train, X_test, y_train, y_test, feature_names: list) -> ModelResult:
         recall=rec,
         f1=f1,
         mae=mae,
+        rmse=rmse,
+        mape=mape,
+        roc_auc=roc_auc,
         training_time_s=train_time,
         confusion_mat=cm,
         feature_names=list(feature_names),

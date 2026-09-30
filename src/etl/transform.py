@@ -1,4 +1,4 @@
-﻿"""
+"""
 transform.py — ETL Stage 3: Feature Engineering & Transformation
 
 Responsibilities:
@@ -46,21 +46,7 @@ def engineer_domain_features(df: pd.DataFrame) -> pd.DataFrame:
             df["fuel_efficiency"] / np.maximum(df["safety_score"], 1)
         )
 
-    # Sensor health composite (higher = more stress)
-    if {"sensor_temperature_c", "sensor_pressure_psi", "sensor_vibration_rms"}.issubset(df.columns):
-        df["sensor_stress_composite"] = (
-            (df["sensor_temperature_c"] / 200)
-            + (1 - df["sensor_pressure_psi"] / 260)
-            + (df["sensor_vibration_rms"] / 6)
-        ).clip(0, 3)
 
-    # Event risk score
-    if {"event_fault_detected", "event_maintenance_triggered", "event_severity_score"}.issubset(df.columns):
-        df["event_risk_score"] = (
-            df["event_fault_detected"] * 3
-            + df["event_maintenance_triggered"] * 2
-            + df["event_severity_score"] / 10
-        )
 
     return df
 
@@ -87,9 +73,6 @@ def add_rolling_features(df: pd.DataFrame, window: int = WINDOW_SIZE) -> pd.Data
 
     rolling_targets = [
         c for c in [
-            "sensor_temperature_c",
-            "sensor_pressure_psi",
-            "sensor_vibration_rms",
             "fault_occurrence_rate",
             "safety_score",
         ]

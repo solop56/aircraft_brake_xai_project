@@ -10,10 +10,8 @@ Trains all 5 models sequentially and produces:
 
   Aggregated comparison outputs (produced here):
     • outputs/reports/model_comparison.csv
-    • outputs/plots/model_comparison_bar.png          ← Grouped bar chart
-    • outputs/plots/model_comparison_line.png         ← Line chart
-    • outputs/plots/model_comparison_area.png         ← Area chart
-    • outputs/plots/model_comparison_candlestick.png  ← Candlestick (CV F1 dist.)
+    • outputs/plots/model_comparison_line.png         ← Line chart (Acc/Prec/Rec/F1/MAE)
+    • outputs/plots/model_comparison_area.png         ← Area chart (Acc/Prec/Rec/F1/MAE)
 """
 
 from __future__ import annotations
@@ -80,11 +78,7 @@ def save_comparison_csv(results: List[ModelResult]) -> pd.DataFrame:
             "Recall": round(r.recall, 4),
             "F1-Score": round(r.f1, 4),
             "MAE": round(r.mae, 4),
-            "Training_Time_s": round(r.training_time_s, 2),
         }
-        if len(r.cv_scores) > 0:
-            row["CV_F1_Mean"] = round(r.cv_scores.mean(), 4)
-            row["CV_F1_Std"] = round(r.cv_scores.std(), 4)
         rows.append(row)
 
     df = pd.DataFrame(rows)
@@ -106,101 +100,16 @@ def _metric_colours():
 
 
 # ==================================================================
-# Chart 1 — Grouped Bar Chart
-# ==================================================================
-def plot_bar_chart(results: List[ModelResult]) -> None:
-    """
-    Grouped bar chart: one group per model, bars for
-    Accuracy, Precision, Recall, F1-Score.
-    MAE plotted separately on second subplot (different scale).
-    """
-    PLOTS_DIR.mkdir(parents=True, exist_ok=True)
-    metrics = ["Accuracy", "Precision", "Recall", "F1-Score"]
-    values = {
-        "Accuracy":  [r.accuracy  for r in results],
-        "Precision": [r.precision for r in results],
-        "Recall":    [r.recall    for r in results],
-        "F1-Score":  [r.f1        for r in results],
-    }
-    mae_vals = [r.mae for r in results]
-    time_vals = [r.training_time_s for r in results]
-    names = [r.name for r in results]
-
-    x = np.arange(len(names))
-    n_metrics = len(metrics)
-    width = 0.18
-    m_colours = _metric_colours()[:n_metrics]
-
-    with plt.rc_context(CHART_STYLE):
-        fig, (ax1, ax2, ax3) = plt.subplots(
-            3, 1, figsize=(14, 13),
-            gridspec_kw={"height_ratios": [3, 1, 1]},
-        )
-
-        # --- top: Accuracy / Precision / Recall / F1 ---
-        for i, (metric, colour) in enumerate(zip(metrics, m_colours)):
-            offset = (i - n_metrics / 2 + 0.5) * width
-            bars = ax1.bar(
-                x + offset, values[metric], width,
-                label=metric, color=colour, alpha=0.85,
-                edgecolor="#1C1C2E", linewidth=0.5,
-            )
-            for bar in bars:
-                h = bar.get_height()
-                ax1.text(
-                    bar.get_x() + bar.get_width() / 2,
-                    h + 0.005, f"{h:.3f}",
-                    ha="center", va="bottom", fontsize=6.5, color="#EAEAEA",
-                )
-
-        ax1.set_xticks(x)
-        ax1.set_xticklabels(names, fontsize=10)
-        ax1.set_ylabel("Score (0 - 1)", fontsize=11)
-        ax1.set_ylim(0, 1.12)
-        ax1.set_title(
-            "Model Performance Comparison - Grouped Bar Chart",
-            fontsize=14, pad=14, fontweight="bold",
-        )
-        ax1.legend(loc="upper right", fontsize=9, framealpha=0.3)
-        ax1.grid(axis="y")
-
-        # --- middle: MAE ---
-        ax2.bar(names, mae_vals, color=_colours(results), alpha=0.85,
-                edgecolor="#1C1C2E", linewidth=0.5)
-        for i, v in enumerate(mae_vals):
-            ax2.text(i, v + 0.002, f"{v:.3f}", ha="center", va="bottom",
-                     fontsize=8, color="#EAEAEA")
-        ax2.set_ylabel("MAE", fontsize=11)
-        ax2.set_title("Mean Absolute Error per Model", fontsize=11)
-        ax2.grid(axis="y")
-
-        # --- bottom: Training Time ---
-        ax3.bar(names, time_vals, color=_colours(results), alpha=0.75,
-                edgecolor="#1C1C2E", linewidth=0.5)
-        for i, v in enumerate(time_vals):
-            ax3.text(i, v + max(time_vals) * 0.01, f"{v:.1f}s",
-                     ha="center", va="bottom", fontsize=8, color="#EAEAEA")
-        ax3.set_ylabel("Training Time (s)", fontsize=11)
-        ax3.set_title("Training Time per Model", fontsize=11)
-        ax3.grid(axis="y")
-
-        fig.tight_layout(pad=2)
-        out = PLOTS_DIR / "model_comparison_bar.png"
-        fig.savefig(out, dpi=180, bbox_inches="tight", facecolor=fig.get_facecolor())
-        plt.close(fig)
-    print(f"  Saved -> {out.name}")
-
-
-# ==================================================================
-# Chart 2 — Line Chart
+# Chart 1 — Line Chart
 # ==================================================================
 def plot_line_chart(results: List[ModelResult]) -> None:
     """
     Line chart: x-axis = model names, one line per metric.
-    Shows how each metric trends across the five models.
+    Metrics shown: Accuracy, Precision, Recall, F1-Score, MAE.
     """
     PLOTS_DIR.mkdir(parents=True, exist_ok=True)
-    metric_data = {
+
+    metrics = {
         "Accuracy":  [r.accuracy  for r in results],
         "Precision": [r.precision for r in results],
         "Recall":    [r.recall    for r in results],
@@ -209,183 +118,103 @@ def plot_line_chart(results: List[ModelResult]) -> None:
     }
     names = [r.name for r in results]
     x = np.arange(len(names))
-    m_colours = _metric_colours()
+
+    colours = ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F"]
     markers = ["o", "s", "D", "^", "v"]
 
     with plt.rc_context(CHART_STYLE):
-        fig, ax = plt.subplots(figsize=(13, 7))
+        fig, ax = plt.subplots(figsize=(14, 7))
 
-        for (metric, vals), colour, marker in zip(
-            metric_data.items(), m_colours, markers
-        ):
+        for (metric, vals), colour, marker in zip(metrics.items(), colours, markers):
             ax.plot(
-                x, vals, marker=marker, linewidth=2.2,
-                markersize=8, label=metric, color=colour,
-                markerfacecolor="white", markeredgewidth=2,
+                x, vals,
+                marker=marker, linewidth=3.5, markersize=13,
+                label=metric, color=colour,
+                markerfacecolor="white", markeredgewidth=2.5, zorder=3,
             )
             for xi, v in zip(x, vals):
                 ax.annotate(
-                    f"{v:.3f}",
-                    xy=(xi, v),
-                    xytext=(0, 10),
+                    f"{v:.4f}", xy=(xi, v), xytext=(0, 13),
                     textcoords="offset points",
-                    ha="center", fontsize=7.5, color=colour,
+                    ha="center", fontsize=9, color=colour, fontweight="bold",
                 )
 
         ax.set_xticks(x)
-        ax.set_xticklabels(names, fontsize=10)
-        ax.set_ylabel("Score / Value", fontsize=11)
-        ax.set_ylim(-0.05, 1.2)
+        ax.set_xticklabels(names, fontsize=12, fontweight="bold")
+        ax.set_ylabel("Score / Error Value", fontsize=13)
+        ax.set_ylim(-0.05, 1.35)
         ax.set_title(
-            "Model Performance Comparison — Line Chart",
+            "Model Performance Comparison — Line Chart\n"
+            "(Accuracy · Precision · Recall · F1-Score · MAE)",
             fontsize=14, pad=14, fontweight="bold",
         )
-        ax.legend(loc="upper right", fontsize=9, framealpha=0.3)
-        ax.grid(axis="both")
+        ax.legend(loc="upper right", fontsize=10, framealpha=0.4)
+        ax.grid(axis="both", linewidth=0.7)
 
-        fig.tight_layout()
+        fig.tight_layout(pad=2.5)
         out = PLOTS_DIR / "model_comparison_line.png"
-        fig.savefig(out, dpi=180, bbox_inches="tight", facecolor=fig.get_facecolor())
+        fig.savefig(out, dpi=200, bbox_inches="tight", facecolor=fig.get_facecolor())
         plt.close(fig)
     print(f"  Saved -> {out.name}")
 
 
 # ==================================================================
-# Chart 3 — Area Chart
+# Chart 2 — Area Chart
 # ==================================================================
 def plot_area_chart(results: List[ModelResult]) -> None:
     """
-    Stacked / overlapping area chart: each metric is a filled area
-    across the five models. Alpha blending shows overlapping regions.
+    Area chart with clearly visible metric lines and light fills.
+    Metrics shown: Accuracy, Precision, Recall, F1-Score, MAE.
     """
     PLOTS_DIR.mkdir(parents=True, exist_ok=True)
-    metric_data = {
+
+    metrics = {
         "Accuracy":  [r.accuracy  for r in results],
         "Precision": [r.precision for r in results],
         "Recall":    [r.recall    for r in results],
         "F1-Score":  [r.f1        for r in results],
+        "MAE":       [r.mae       for r in results],
     }
     names = [r.name for r in results]
     x = np.arange(len(names))
-    m_colours = _metric_colours()
+
+    colours = ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F"]
+    markers = ["o", "s", "D", "^", "v"]
 
     with plt.rc_context(CHART_STYLE):
-        fig, ax = plt.subplots(figsize=(13, 7))
+        fig, ax = plt.subplots(figsize=(14, 7))
 
-        for (metric, vals), colour in zip(metric_data.items(), m_colours):
-            ax.fill_between(x, vals, alpha=0.35, color=colour, label=metric)
-            ax.plot(x, vals, linewidth=2, color=colour, marker="o",
-                    markersize=6, markerfacecolor="white", markeredgewidth=1.8)
-
-        ax.set_xticks(x)
-        ax.set_xticklabels(names, fontsize=10)
-        ax.set_ylabel("Score (0 – 1)", fontsize=11)
-        ax.set_ylim(0, 1.15)
-        ax.set_title(
-            "Model Performance Comparison — Area Chart",
-            fontsize=14, pad=14, fontweight="bold",
-        )
-        ax.legend(loc="upper right", fontsize=9, framealpha=0.3)
-        ax.grid(axis="y", alpha=0.4)
-
-        fig.tight_layout()
-        out = PLOTS_DIR / "model_comparison_area.png"
-        fig.savefig(out, dpi=180, bbox_inches="tight", facecolor=fig.get_facecolor())
-        plt.close(fig)
-    print(f"  Saved -> {out.name}")
-
-
-# ==================================================================
-# Chart 4 — Candlestick Chart (CV F1 distribution)
-# ==================================================================
-def plot_candlestick_chart(results: List[ModelResult]) -> None:
-    """
-    Candlestick chart showing the cross-validation F1-score distribution
-    for each model.
-
-    Candlestick anatomy:
-      Wick low  = minimum CV F1
-      Body low  = Q1 (25th percentile)
-      Body high = Q3 (75th percentile)
-      Wick high = maximum CV F1
-      Median line drawn across the body
-    """
-    PLOTS_DIR.mkdir(parents=True, exist_ok=True)
-
-    # Filter to models that have CV scores
-    scored = [r for r in results if len(r.cv_scores) > 0]
-    if not scored:
-        print("  [Candlestick] No CV scores available — skipping.")
-        return
-
-    names = [r.name for r in scored]
-    x = np.arange(len(scored))
-    body_w = 0.35
-
-    with plt.rc_context(CHART_STYLE):
-        fig, ax = plt.subplots(figsize=(13, 7))
-
-        for i, result in enumerate(scored):
-            scores = result.cv_scores
-            lo, q1, med, q3, hi = (
-                scores.min(),
-                np.percentile(scores, 25),
-                np.median(scores),
-                np.percentile(scores, 75),
-                scores.max(),
-            )
-            colour = MODEL_COLOURS.get(result.name.split(" ")[0], "#76B7B2")
-            dark_colour = "#EAEAEA"
-
-            # Upper wick (Q3 -> max)
-            ax.plot([i, i], [q3, hi], color=dark_colour, linewidth=2, zorder=2)
-            # Lower wick (min -> Q1)
-            ax.plot([i, i], [lo, q1], color=dark_colour, linewidth=2, zorder=2)
-
-            # Body rectangle (Q1 -> Q3)
-            body_height = q3 - q1
-            rect = mpatches.FancyBboxPatch(
-                (i - body_w / 2, q1),
-                body_w, max(body_height, 0.001),
-                boxstyle="round,pad=0.005",
-                facecolor=colour, edgecolor=dark_colour,
-                linewidth=1.5, alpha=0.9, zorder=3,
-            )
-            ax.add_patch(rect)
-
-            # Median line
+        for (metric, vals), colour, marker in zip(metrics.items(), colours, markers):
+            ax.fill_between(x, vals, alpha=0.15, color=colour)
             ax.plot(
-                [i - body_w / 2, i + body_w / 2],
-                [med, med],
-                color="white", linewidth=2.5, zorder=4,
+                x, vals,
+                linewidth=3.5, color=colour,
+                marker=marker, markersize=13,
+                markerfacecolor="white", markeredgewidth=2.5,
+                label=metric, zorder=4,
             )
-
-            # Annotate key values
-            offset = 0.02
-            ax.text(i + body_w / 2 + offset, hi,  f"Max:{hi:.3f}", va="center",
-                    ha="left", fontsize=7.5, color="#BBBBBB")
-            ax.text(i + body_w / 2 + offset, med, f"Med:{med:.3f}", va="center",
-                    ha="left", fontsize=7.5, color="white")
-            ax.text(i + body_w / 2 + offset, lo,  f"Min:{lo:.3f}", va="center",
-                    ha="left", fontsize=7.5, color="#BBBBBB")
+            for xi, v in zip(x, vals):
+                ax.annotate(
+                    f"{v:.4f}", xy=(xi, v), xytext=(0, 14),
+                    textcoords="offset points",
+                    ha="center", fontsize=9, color=colour, fontweight="bold",
+                )
 
         ax.set_xticks(x)
-        ax.set_xticklabels(names, fontsize=10)
-        ax.set_ylabel("F1-Score (Cross-Validation)", fontsize=11)
-        ax.set_ylim(
-            max(0, min(r.cv_scores.min() for r in scored) - 0.05),
-            min(1, max(r.cv_scores.max() for r in scored) + 0.12),
-        )
+        ax.set_xticklabels(names, fontsize=12, fontweight="bold")
+        ax.set_ylabel("Score / Error Value", fontsize=13)
+        ax.set_ylim(0, 1.35)
         ax.set_title(
-            "Model Reliability — Candlestick Chart\n"
-            "(3-Fold Cross-Validation F1 Distribution: Q1–Q3 body, Min–Max wicks)",
-            fontsize=13, pad=14, fontweight="bold",
+            "Model Performance Comparison — Area Chart\n"
+            "(Accuracy · Precision · Recall · F1-Score · MAE)",
+            fontsize=14, pad=16, fontweight="bold",
         )
-        ax.grid(axis="y", alpha=0.4)
+        ax.legend(loc="upper right", fontsize=10, framealpha=0.4)
+        ax.grid(axis="y", linewidth=0.7)
 
-        fig.tight_layout()
-        out = PLOTS_DIR / "model_comparison_candlestick.png"
-        fig.savefig(out, dpi=180, bbox_inches="tight", facecolor=fig.get_facecolor())
+        fig.tight_layout(pad=2.5)
+        out = PLOTS_DIR / "model_comparison_area.png"
+        fig.savefig(out, dpi=200, bbox_inches="tight", facecolor=fig.get_facecolor())
         plt.close(fig)
     print(f"  Saved -> {out.name}")
 
@@ -434,9 +263,7 @@ def run_all_models(processed_file: Path = PROCESSED_FILE) -> List[ModelResult]:
     print(f"\n  {'-' * 50}")
     print("  Generating comparison outputs...")
     save_comparison_csv(results)
-    plot_bar_chart(results)
     plot_line_chart(results)
     plot_area_chart(results)
-    plot_candlestick_chart(results)
 
     return results

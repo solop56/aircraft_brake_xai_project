@@ -8,8 +8,11 @@ Performance Metrics
   Precision     : 0.9990
   Recall        : 0.9990
   F1-Score      : 0.9990
+  ROC-AUC       : 1.0000
   MAE           : 0.0010
-  Training Time : 0.99s
+  RMSE          : 0.0316
+  MAPE          : 0.05%
+  Training Time : 0.97s
 
 Cross-Validation F1 (3-fold)
   Scores : 0.9992, 0.9992, 0.9963

@@ -60,6 +60,7 @@ def run(X_train, X_test, y_train, y_test, feature_names: list) -> ModelResult:
     pipe.fit(X_train, y_train)
     train_time = time.time() - t0
     y_pred = pipe.predict(X_test)
+    y_pred_proba = pipe.predict_proba(X_test)
 
     # Permutation importance on test set
     print("  Computing permutation importance...")
@@ -96,6 +97,7 @@ def run(X_train, X_test, y_train, y_test, feature_names: list) -> ModelResult:
         feature_names=feature_names,
         feature_importances=importances,
         training_time_s=train_time,
+        y_pred_proba=y_pred_proba,
         cv_scores=cv,
         report_text=report,
     )

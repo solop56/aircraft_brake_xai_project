@@ -41,7 +41,7 @@ aircraft_brake_xai_project/
 │       └── compare.py          ← Multi-model training + comparison charts
 └── outputs/
     ├── models/              ← Saved model artifacts (5)
-    ├── plots/               ← All chart outputs (14 files)
+    ├── plots/               ← All chart outputs (12 files)
     └── reports/             ← Metric reports (5 + 1 comparison CSV)
 ```
 
@@ -74,10 +74,8 @@ python main.py
 |---|---|
 | `outputs/plots/confusion_matrix_<model>.png` | Per-model confusion matrix (5 files) |
 | `outputs/plots/feature_importance_<model>.png` | Per-model feature importance (5 files) |
-| `outputs/plots/model_comparison_bar.png` | Grouped bar chart (Acc, Pre, Rec, F1, MAE) |
 | `outputs/plots/model_comparison_line.png` | Line chart across models |
 | `outputs/plots/model_comparison_area.png` | Area chart across models |
-| `outputs/plots/model_comparison_candlestick.png` | CV F1 distribution (candlestick) |
 | `outputs/reports/metrics_<model>.txt` | Per-model metric report (5 files) |
 | `outputs/reports/model_comparison.csv` | All metrics in one table |
 

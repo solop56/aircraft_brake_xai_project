@@ -1,4 +1,4 @@
-﻿"""
+"""
 pipeline.py — ETL Orchestrator
 
 Runs the full ETL sequence:
@@ -61,7 +61,14 @@ def run_etl_pipeline(
 
     # 5. Save
     output_file.parent.mkdir(parents=True, exist_ok=True)
-    final_df.to_csv(output_file, index=False)
+    # Use extended-length path prefix on Windows to avoid OSError on long/special-char paths
+    import platform
+    save_path = (
+        "\\\\?\\" + str(output_file.resolve())
+        if platform.system() == "Windows"
+        else str(output_file)
+    )
+    final_df.to_csv(save_path, index=False)
     print(f"\n    Saved processed data -> {output_file}")
     print(f"    Final shape          : {final_df.shape[0]:,} rows × {final_df.shape[1]} features")
 
